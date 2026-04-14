@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Calendário Online Simples</title>
+  <style>
+    body { font-family: Arial; text-align: center; }
+    .controls { margin: 10px; }
+    .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; max-width: 600px; margin: auto; }
+    .day { border: 1px solid #ccc; padding: 10px; min-height: 80px; text-align: left; }
+    .event { font-size: 12px; color: green; margin-top: 3px; }
+    .author { font-size: 10px; color: gray; }
+    .add { font-size: 10px; color: blue; cursor: pointer; display: block; margin-top: 5px; }
+  </style>
+</head>
+<body>
+
+<h1 id="title"></h1>
+
+<div style="margin:10px;">
+  <label><strong>Seu nome:</strong></label><br>
+  <input id="username" placeholder="Digite seu nome aqui" style="padding:5px; width:200px;">
+</div>
+
+<div class="controls">
+  <button onclick="prevYear()">⏪ Ano</button>
+  <button onclick="prevMonth()">◀ Mês</button>
+  <button onclick="nextMonth()">Mês ▶</button>
+  <button onclick="nextYear()">Ano ⏩</button>
+</div>
+
+<div class="calendar" id="calendar"></div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
+<script>
+// ===== MODO ONLINE (Firebase) OU OFFLINE =====
+let useFirebase = false;
+let db = null;
+
+try {
+  const firebaseConfig = {
+    apiKey: "SUA_API_KEY",
+    authDomain: "SEU_DOMINIO",
+    databaseURL: "SUA_DATABASE_URL",
+    projectId: "SEU_PROJETO",
+  };
+
+  if (firebaseConfig.apiKey !== "SUA_API_KEY") {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+    useFirebase = true;
+  }
+} catch (e) {
+  console.log("Firebase não configurado, usando modo offline");
+}
+
+const calendar = document.getElementById("calendar");
+const title = document.getElementById("title");
+const usernameInput = document.getElementById("username");
+
+// salvar nome localmente
+usernameInput.value = localStorage.getItem("username") || "";
+usernameInput.addEventListener("input", () => {
+  localStorage.setItem("username", usernameInput.value);
+});
+
+const months = [
+  "Janeiro","Fevereiro","Março","Abril","Maio","Junho",
+  "Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"
+];
+
+let currentMonth = 0;
+let currentYear = 1;
+
+let events = JSON.parse(localStorage.getItem("events")) || {};
+
+function getKey(year, month, day) {
+  return `${year}-${month}-${day}`;
+}
+
+function loadEvents() {
+  if (useFirebase) {
+    db.ref("events").on("value", snapshot => {
+      events = snapshot.val() || {};
+      renderCalendar();
+    });
+  } else {
+    renderCalendar();
+  }
+}
+
+function saveEvents(key, data) {
+  if (useFirebase) {
+    db.ref("events/" + key).set(data);
+  } else {
+    events[key] = data;
+    localStorage.setItem("events", JSON.stringify(events));
+  }
+}
+
+function renderCalendar() {
+  calendar.innerHTML = "";
+
+  title.innerText = `${months[currentMonth]} - Ano ${currentYear}`;
+
+  const fakeYear = 2024 + currentYear;
+  const firstDay = new Date(fakeYear, currentMonth, 1).getDay();
+  const daysInMonth = new Date(fakeYear, currentMonth + 1, 0).getDate();
+
+  for (let i = 0; i < firstDay; i++) {
+    calendar.appendChild(document.createElement("div"));
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dayDiv = document.createElement("div");
+    dayDiv.className = "day";
+
+    const key = getKey(currentYear, currentMonth, day);
+    const dayEvents = events[key] || [];
+
+    dayDiv.innerHTML = `<strong>${day}</strong>`;
+
+    dayEvents.forEach((ev, index) => {
+      const evDiv = document.createElement("div");
+      evDiv.className = "event";
+      evDiv.innerHTML = `• ${ev.text}<div class='author'>por ${ev.author}</div>`;
+
+      evDiv.onclick = () => {
+        if (confirm("Remover evento?")) {
+          dayEvents.splice(index, 1);
+          saveEvents(key, dayEvents);
+          renderCalendar();
+        }
+      };
+
+      dayDiv.appendChild(evDiv);
+    });
+
+    const addBtn = document.createElement("span");
+    addBtn.className = "add";
+    addBtn.innerText = "+ adicionar";
+
+    addBtn.onclick = () => {
+      const user = usernameInput.value || "Anônimo";
+      const text = prompt("Evento:");
+      if (text && text.trim() !== "") {
+        if (!events[key]) events[key] = [];
+        events[key].push({ text, author: user });
+        saveEvents(key, events[key]);
+        renderCalendar();
+      }
+    };
+
+    dayDiv.appendChild(addBtn);
+    calendar.appendChild(dayDiv);
+  }
+}
+
+function nextMonth() {
+  if (currentMonth === 11) {
+    currentMonth = 0;
+    currentYear++;
+  } else {
+    currentMonth++;
+  }
+  renderCalendar();
+}
+
+function prevMonth() {
+  if (currentMonth === 0) {
+    if (currentYear > 1) {
+      currentMonth = 11;
+      currentYear--;
+    }
+  } else {
+    currentMonth--;
+  }
+  renderCalendar();
+}
+
+function nextYear() {
+  currentYear++;
+  renderCalendar();
+}
+
+function prevYear() {
+  if (currentYear > 1) currentYear--;
+  renderCalendar();
+}
+
+loadEvents();
+</script>
+
+</body>
+</html>
